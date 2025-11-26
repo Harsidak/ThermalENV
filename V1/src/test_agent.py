@@ -18,7 +18,7 @@
 # # Init env & model
 # env = ThermalEnv()
 # env.seed(SEED)
-# model = PPO.load("energy_optimizer_agent", env=env, device='cpu')
+# model = PPO.load("../models/energy_optimizer_agent", env=env, device='cpu')
 #
 # # --- INIT ENVIRONMENT & MODEL ---
 # env = ThermalEnv()
@@ -149,7 +149,7 @@ if torch.cuda.is_available():
 env = ThermalEnv()
 env.seed(SEED)
 
-model = PPO.load("energy_optimizer_agent_v2.zip", env=env, device='cpu')
+model = PPO.load("../models/energy_optimizer_agent_v2.zip", env=env, device='cpu')
 
 # =====================================================
 #                SIMULATION LOOP

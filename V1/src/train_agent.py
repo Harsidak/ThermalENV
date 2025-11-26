@@ -25,7 +25,7 @@ model = PPO(
     clip_range=0.2,
     gae_lambda=0.95,
     seed=SEED,
-    tensorboard_log="./tb/"
+    tensorboard_log="../tb/"
 )
 model.learn(total_timesteps=200_000)
-model.save("energy_optimizer_agent_v2")
+model.save("../models/energy_optimizer_agent_v2")
