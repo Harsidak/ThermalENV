@@ -1,0 +1,34 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Environments
+.env
+.venv
+env/
+venv/
+ENV/
+env.bak/
+venv.bak/
+
+# IDEs
+.idea/
+.vscode/
+*.swp
+
+# Models (Optional: keep if small, ignore if large)
+# models/
+# *.zip
+
+# Results and Logs
+results/
+tb/
+*.png
+*.csv
+*.txt
+debug_output.txt
+
+# System
+.DS_Store
+Thumbs.db

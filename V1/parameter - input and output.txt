@@ -1,0 +1,11 @@
+
+      self.indoor_temp = 32.0
+        self.outdoor_temp = 40.0
+        self.occupancy = 1
+        self.energy_price = 0.5
+        self.target_temp = 19.0
+
+
+🔍 Correlation between Temperature and Energy Use: 0.984
+Average reward: -8.71
+Reward variance: 85.07
