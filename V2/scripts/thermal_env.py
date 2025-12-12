@@ -32,33 +32,21 @@ class ThermalEnv(gym.Env):
         self.enable_comfort_signal = enable_comfort_signal
         self.safety_shield = safety_shield
         
-        # Default Comfort Profile if not provided but enabled
         if self.user_comfort_profile:
             self.target_temp = self.user_comfort_profile.get('target_temp', 22.0)
             self.target_humidity = self.user_comfort_profile.get('target_humidity', 45.0)
         else:
             self.target_temp = 22.0
             self.target_humidity = 45.0  # %
+            
         self.max_co2 = 800.0  # ppm
         self.max_aqi = 50.0
         self.battery_capacity = 10.0  # kWh
         
         # --- Observation Space ---
-        # 0-2: Zone Temps (15-35)
-        # 3: Indoor Humidity (20-90%)
-        # 4: CO2 Level (400-2000 ppm)
-        # 5: AQI (0-500)
-        # 6: Outdoor Temp (5-45)
-        # 7: Outdoor Humidity (20-100%)
-        # 8: Weather Condition (0: Sunny, 1: Cloudy, 2: Rainy)
-        # 9: Solar Generation (kW)
-        # 10: Energy Price ($/kWh)
-        # 11: Battery Level (0-100%)
-        # 12: Occupancy (0 or 1)
-        # 13: Time of Day (0-24)
-        # 14: Comfort Signal (0-1) - Optional
-        
+        # 3 zones (15C) + [Humidity, CO2, AQI, Outdoor Temp, Outdoor Hum, Weather, Solar, Price, Battery, Occupancy, Time]
         base_low = [15]*3 + [20, 400, 0, 5, 20, 0, 0, 0.05, 0, 0, 0]
+        # 3 zones (35C) + [Humidity, CO2, AQI, Outdoor Temp, Outdoor Hum, Weather, Solar, Price, Battery, Occupancy, Time]
         base_high = [35]*3 + [90, 2000, 500, 45, 100, 2, 5.0, 1.0, 100, 1, 24]
         
         if self.enable_comfort_signal:
@@ -110,7 +98,9 @@ class ThermalEnv(gym.Env):
         self.solar_gen = 0.0
         self.occupancy = 1
         
+        # Re-initialize solar generation
         self.solar_gen = 0.0
+        # Re-initialize occupancy
         self.occupancy = 1
         
         # Domain Randomization (if enabled externally, can be called here)
@@ -119,13 +109,9 @@ class ThermalEnv(gym.Env):
         return self._get_obs(), {}
 
     def apply_domain_randomization(self):
-        """
-        Apply domain randomization for robustness.
-        """
-        # Randomize target temp slightly
+        """Apply domain randomization for robustness."""
         self.target_temp += self.np_random.uniform(-1, 1)
         # Randomize insulation/thermal properties (simulated by noise in dynamics later)
-        # Randomize initial conditions more aggressively
         self.indoor_temps = self.np_random.uniform(18, 28, size=3)
         self.co2_level = self.np_random.uniform(400, 600)
 
@@ -156,7 +142,6 @@ class ThermalEnv(gym.Env):
         self.steps_count += 1
         self.time_of_day = (self.time_of_day + 0.25) % 24 # 15 min steps
         
-        # Unpack Actions
         modes = action[0:3] # Zone modes
         fans = action[3:6]  # Zone fans
         vent_mode = action[6]
@@ -171,8 +156,7 @@ class ThermalEnv(gym.Env):
         # --- Reward Calculation ---
         reward, info = self._calculate_reward(energy_cost, battery_delta)
         
-        # --- Terminate ---
-        done = False # Continuous task usually, but can end on severe violations
+        done = False
         truncated = False
         
         return self._get_obs(), reward, done, truncated, info
@@ -211,17 +195,16 @@ class ThermalEnv(gym.Env):
             elif mode == 2: # Heat
                 delta += hvac_power
             elif mode == 3: # Eco
-                delta -= hvac_power * 0.5 # Less powerful
+                delta -= hvac_power * 0.5 
             
             self.indoor_temps[i] += delta
             self.indoor_temps[i] = np.clip(self.indoor_temps[i], 15, 35)
 
         # Humidity & Air Quality
-        # Ventilation brings outdoor air
         vent_rate = [0, 0.1, 0.3][vent]
         self.indoor_humidity += (self.outdoor_humidity - self.indoor_humidity) * vent_rate
-        self.co2_level += (400 - self.co2_level) * vent_rate # Dilute CO2
-        self.aqi += (self.outdoor_humidity/10.0 - self.aqi) * vent_rate * 0.5 # Pollution ingress
+        self.co2_level += (400 - self.co2_level) * vent_rate 
+        self.aqi += (self.outdoor_humidity/10.0 - self.aqi) * vent_rate * 0.5 
         
         # Occupancy effects
         if self.occupancy:
@@ -243,7 +226,7 @@ class ThermalEnv(gym.Env):
 
     def _manage_energy(self, modes, fans, vent, purifier, dehumidifier):
         # Calculate Load (kW)
-        hvac_load = np.sum([(fans[k]+1)*1.0 for k in range(3) if modes[k] != 0]) # Simplified
+        hvac_load = np.sum([(fans[k]+1)*1.0 for k in range(3) if modes[k] != 0])
         aux_load = (vent * 0.2) + (purifier * 0.1) + (dehumidifier * 0.5)
         total_load = hvac_load + aux_load
         
@@ -254,7 +237,7 @@ class ThermalEnv(gym.Env):
         battery_delta = 0
         if net_energy > 0:
             # Need power, draw from battery first
-            available = self.battery_level / 10.0 # Convert % to kWh approx
+            available = self.battery_level / 10.0 
             draw = min(net_energy, available)
             self.battery_level -= draw * 10.0
             net_energy -= draw
@@ -265,7 +248,7 @@ class ThermalEnv(gym.Env):
             space = 100 - self.battery_level
             charge = min(surplus, space / 10.0)
             self.battery_level += charge * 10.0
-            net_energy = 0 # All used or stored
+            net_energy = 0
             battery_delta = charge
             
         self.battery_level = np.clip(self.battery_level, 0, 100)
@@ -275,7 +258,7 @@ class ThermalEnv(gym.Env):
         return cost, battery_delta
 
     def _calculate_reward(self, cost, battery_delta):
-        # 1. Thermal Comfort (Penalty for deviation)
+        # 1. Thermal Comfort
         temp_penalties = [abs(t - self.target_temp) for t in self.indoor_temps]
         thermal_score = -np.mean(temp_penalties)
         
@@ -286,23 +269,22 @@ class ThermalEnv(gym.Env):
         if not (40 <= self.indoor_humidity <= 60): aq_score -= 0.5
         
         # 3. Energy Efficiency
-        energy_score = -cost * 10.0 # Weight cost heavily
+        energy_score = -cost * 10.0 
         
-        # 4. Battery Usage (Encourage charging, discourage deep discharge)
+        # 4. Battery Usage
         battery_score = 0.1 if battery_delta > 0 else 0
         
         # Total
         reward = (thermal_score * 1.0) + (aq_score * 0.5) + (energy_score * 1.0) + battery_score
         
-        # Comfort Bonus (Human-Centric)
+        # Comfort Bonus
         if self.user_comfort_profile:
-            # Bonus if within strict preference range
             pref_temp_range = self.user_comfort_profile.get('temp_range', (21, 23))
             in_comfort_zone = all(pref_temp_range[0] <= t <= pref_temp_range[1] for t in self.indoor_temps)
             if in_comfort_zone:
                 reward += 2.0
         
-        # Safety Constraints (Hard Penalties)
+        # Safety Constraints
         info = {"energy_cost": cost}
         if any(t > 30 or t < 16 for t in self.indoor_temps):
             reward -= 10.0
@@ -311,20 +293,16 @@ class ThermalEnv(gym.Env):
         return reward, info
 
     def _apply_safety_shield(self, action):
-        """
-        Override action if safety thresholds are violated.
-        """
+        """Override action if safety thresholds are violated."""
         override_info = None
         new_action = list(action)
         
         # 1. Temperature Safety
         if any(t > 32 for t in self.indoor_temps):
-            # Force Max Cool
             new_action[0:3] = [1, 1, 1] # Cool mode
             new_action[3:6] = [3, 3, 3] # High fan
             override_info = "Temp > 32C: Forced Max Cool"
         elif any(t < 16 for t in self.indoor_temps):
-            # Force Max Heat
             new_action[0:3] = [2, 2, 2] # Heat mode
             new_action[3:6] = [3, 3, 3] # High fan
             override_info = "Temp < 16C: Forced Max Heat"
@@ -343,9 +321,7 @@ class ThermalEnv(gym.Env):
         return new_action, override_info
 
     def _log_safety_violation(self, reason):
-        """
-        Log safety overrides to CSV.
-        """
+        """Log safety overrides to CSV."""
         log_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "results", "metrics", "advanced")
         os.makedirs(log_dir, exist_ok=True)
         file_path = os.path.join(log_dir, "safety_override_log.csv")

@@ -179,7 +179,6 @@ def evaluate(model_path, algo, episodes=5, explain=False, online_learning=False,
     plt.subplot(2, 1, 1)
     plt.plot(df["battery"], label="Battery Level (%)", color='green')
     plt.legend()
-    
     plt.subplot(2, 1, 2)
     plt.plot(df["reward"], label="Reward", color='orange')
     plt.legend()
