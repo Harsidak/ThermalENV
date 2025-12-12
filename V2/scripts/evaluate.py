@@ -11,6 +11,10 @@ from stable_baselines3 import PPO, A2C
 import sys
 sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src"))
 from thermal_env import ThermalEnv
+import plotting_utils
+
+# Apply Research Style
+plotting_utils.set_research_style()
 
 def generate_explanation(obs, action, env_config=None):
     """
@@ -149,40 +153,58 @@ def evaluate(model_path, algo, episodes=5, explain=False, online_learning=False,
         
     df = pd.DataFrame(history)
     
-    plt.figure(figsize=(12, 6))
-    plt.plot(df["indoor_temp_1"], label="Zone 1 Temp")
-    plt.plot(df["indoor_temp_2"], label="Zone 2 Temp")
-    plt.plot(df["indoor_temp_3"], label="Zone 3 Temp")
-    plt.plot(df["outdoor_temp"], label="Outdoor Temp", linestyle="--", alpha=0.5)
-    plt.axhline(y=22, color='r', linestyle=':', label="Target")
-    plt.title("Temperature Tracking vs Target")
-    plt.legend()
-    plt.savefig("eval_temperature.png")
+    # 1. Temperature Tracking
+    fig, ax = plt.subplots()
+    ax.plot(df["indoor_temp_1"], label="Zone 1 Temp")
+    ax.plot(df["indoor_temp_2"], label="Zone 2 Temp")
+    ax.plot(df["indoor_temp_3"], label="Zone 3 Temp")
+    ax.plot(df["outdoor_temp"], label="Outdoor Temp", linestyle="--", alpha=0.5, color='gray')
+    ax.axhline(y=22, color='r', linestyle=':', label="Target (22°C)")
+    
+    plotting_utils.add_comfort_band(ax, range(len(df)), lower=20, upper=24)
+    plotting_utils.format_axes(ax, title="Temperature Tracking vs Target", xlabel="Time Step", ylabel="Temperature (°C)")
+    plotting_utils.add_summary_stats(ax, df["indoor_temp_1"], unit="°C")
+    ax.legend(loc="upper right")
+    
+    plotting_utils.save_figure(fig, "eval_temperature.png")
     plt.close()
 
     # 2. Air Quality & Humidity
-    plt.figure(figsize=(12, 6))
-    plt.subplot(2, 1, 1)
-    plt.plot(df["co2"], label="CO2 (ppm)", color='brown')
-    plt.axhline(y=800, color='r', linestyle=':', label="Limit")
-    plt.legend()
+    fig, (ax1, ax2) = plt.subplots(2, 1, sharex=True)
     
-    plt.subplot(2, 1, 2)
-    plt.plot(df["aqi"], label="AQI", color='purple')
-    plt.plot(df["humidity"], label="Humidity (%)", color='blue')
-    plt.legend()
-    plt.savefig("eval_air_quality.png")
+    # CO2
+    ax1.plot(df["co2"], label="CO2", color='brown')
+    ax1.axhline(y=800, color='r', linestyle=':', label="Limit (800ppm)")
+    plotting_utils.annotate_peaks(ax1, range(len(df)), df["co2"], threshold=800, label="High CO2")
+    plotting_utils.format_axes(ax1, title="Air Quality Dynamics", ylabel="CO2 (ppm)")
+    ax1.legend(loc="upper left")
+    
+    # AQI & Humidity
+    ax2.plot(df["aqi"], label="AQI", color='purple')
+    ax2.plot(df["humidity"], label="Humidity", color='blue')
+    ax2.axhline(y=50, color='purple', linestyle=':', alpha=0.5, label="AQI Good Limit")
+    plotting_utils.format_axes(ax2, xlabel="Time Step", ylabel="Level")
+    ax2.legend(loc="upper left")
+    
+    plotting_utils.save_figure(fig, "eval_air_quality.png")
     plt.close()
 
     # 3. Battery & Reward
-    plt.figure(figsize=(12, 6))
-    plt.subplot(2, 1, 1)
-    plt.plot(df["battery"], label="Battery Level (%)", color='green')
-    plt.legend()
-    plt.subplot(2, 1, 2)
-    plt.plot(df["reward"], label="Reward", color='orange')
-    plt.legend()
-    plt.savefig("eval_system_status.png")
+    fig, (ax1, ax2) = plt.subplots(2, 1, sharex=True)
+    
+    # Battery
+    ax1.plot(df["battery"], label="Battery Level", color='green')
+    ax1.axhline(y=20, color='red', linestyle='--', label="Low Battery Threshold")
+    plotting_utils.format_axes(ax1, title="System Status", ylabel="Battery (%)")
+    ax1.legend(loc="lower left")
+    
+    # Reward
+    ax2.plot(df["reward"], label="Reward", color='orange')
+    plotting_utils.format_axes(ax2, xlabel="Time Step", ylabel="Reward")
+    plotting_utils.add_summary_stats(ax2, df["reward"], loc="lower right")
+    ax2.legend(loc="upper left")
+    
+    plotting_utils.save_figure(fig, "eval_system_status.png")
     plt.close()
     
     print("Evaluation Complete. Graphs saved.")

@@ -11,7 +11,12 @@ sys.path.append(os.path.join(base_dir, "scripts"))
 
 from evaluate import evaluate
 from test_robustness import run_robustness_test
+from test_robustness import run_robustness_test
 from evaluate_research import evaluate_research
+import plotting_utils
+
+# Apply Research Style
+plotting_utils.set_research_style()
 
 def analyze_results(model_path, algo):
     print("Starting Advanced Analysis...")
@@ -40,46 +45,48 @@ def analyze_results(model_path, algo):
     os.makedirs(results_dir, exist_ok=True)
     
     # A. Multi-zone Temp vs Comfort
-    plt.figure(figsize=(10, 6))
-    plt.plot(eval_df["indoor_temp_1"], label="Zone 1")
-    plt.plot(eval_df["indoor_temp_2"], label="Zone 2")
-    plt.plot(eval_df["indoor_temp_3"], label="Zone 3")
-    plt.axhline(y=22, color='r', linestyle='--', label="Target")
-    plt.fill_between(range(len(eval_df)), 21, 23, color='green', alpha=0.1, label="Comfort Zone")
-    plt.title("Multi-Zone Temperature vs Comfort Range")
-    plt.legend()
-    plt.savefig(os.path.join(results_dir, "temp_vs_comfort.png"))
+    fig, ax = plt.subplots(figsize=(10, 6))
+    ax.plot(eval_df["indoor_temp_1"], label="Zone 1")
+    ax.plot(eval_df["indoor_temp_2"], label="Zone 2")
+    ax.plot(eval_df["indoor_temp_3"], label="Zone 3")
+    ax.axhline(y=22, color='r', linestyle='--', label="Target (22°C)")
+    
+    plotting_utils.add_comfort_band(ax, range(len(eval_df)), lower=21, upper=23, color='green')
+    plotting_utils.format_axes(ax, title="Multi-Zone Temperature vs Comfort Range", xlabel="Time Step", ylabel="Temperature (°C)")
+    plotting_utils.add_summary_stats(ax, eval_df["indoor_temp_1"], unit="°C", loc="lower right")
+    ax.legend()
+    plotting_utils.save_figure(fig, os.path.join(results_dir, "temp_vs_comfort.png"))
     plt.close()
     
     # B. AQI/CO2 Trends
-    plt.figure(figsize=(10, 6))
-    plt.plot(eval_df["co2"], label="CO2", color='brown')
-    plt.plot(eval_df["aqi"], label="AQI", color='purple')
-    plt.axhline(y=800, color='brown', linestyle=':', label="CO2 Limit")
-    plt.axhline(y=50, color='purple', linestyle=':', label="AQI Limit")
-    plt.title("Air Quality Trends")
-    plt.legend()
-    plt.savefig(os.path.join(results_dir, "air_quality_trends.png"))
+    fig, ax = plt.subplots(figsize=(10, 6))
+    ax.plot(eval_df["co2"], label="CO2", color='brown')
+    ax.plot(eval_df["aqi"], label="AQI", color='purple')
+    ax.axhline(y=800, color='brown', linestyle=':', label="CO2 Limit")
+    ax.axhline(y=50, color='purple', linestyle=':', label="AQI Limit")
+    
+    plotting_utils.annotate_peaks(ax, range(len(eval_df)), eval_df["co2"], threshold=800, label="High CO2", color='brown')
+    plotting_utils.format_axes(ax, title="Air Quality Trends", xlabel="Time Step", ylabel="Level")
+    ax.legend()
+    plotting_utils.save_figure(fig, os.path.join(results_dir, "air_quality_trends.png"))
     plt.close()
     
     # C. Battery + Solar Flow
-    plt.figure(figsize=(10, 6))
-    plt.plot(eval_df["battery"], label="Battery Level", color='green')
-    # Solar gen is not directly in df unless we added it, but let's assume we can infer or it's missing
-    # We'll plot Energy Cost as proxy for grid usage
-    plt.plot(eval_df["energy_cost"], label="Energy Cost", color='orange')
-    plt.title("Energy Dynamics")
-    plt.legend()
-    plt.savefig(os.path.join(results_dir, "energy_dynamics.png"))
+    fig, ax = plt.subplots(figsize=(10, 6))
+    ax.plot(eval_df["battery"], label="Battery Level", color='green')
+    ax.plot(eval_df["energy_cost"], label="Energy Cost", color='orange')
+    
+    plotting_utils.format_axes(ax, title="Energy Dynamics", xlabel="Time Step", ylabel="Value")
+    ax.legend()
+    plotting_utils.save_figure(fig, os.path.join(results_dir, "energy_dynamics.png"))
     plt.close()
     
     # D. Robustness Shock Response
-    plt.figure(figsize=(10, 6))
-    sns.barplot(data=robustness_df, x="TestType", y="TotalReward")
-    plt.title("Robustness Test Performance (Reward)")
+    fig, ax = plt.subplots(figsize=(10, 6))
+    sns.barplot(data=robustness_df, x="TestType", y="TotalReward", ax=ax, palette="viridis")
+    plotting_utils.format_axes(ax, title="Robustness Test Performance", xlabel="Scenario", ylabel="Total Reward")
     plt.xticks(rotation=45)
-    plt.tight_layout()
-    plt.savefig(os.path.join(results_dir, "robustness_shock_response.png"))
+    plotting_utils.save_figure(fig, os.path.join(results_dir, "robustness_shock_response.png"))
     plt.close()
     
     # --- Generate Metrics CSVs ---

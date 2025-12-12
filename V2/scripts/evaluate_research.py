@@ -13,6 +13,10 @@ from thermal_env import ThermalEnv
 
 # Fix OpenMP error
 os.environ["KMP_DUPLICATE_LIB_OK"] = "TRUE"
+import plotting_utils
+
+# Apply Research Style
+plotting_utils.set_research_style()
 
 def evaluate_research(model_path, algo, episodes=10, output_dir="../results"):
     print(f"Loading model from {model_path}...")
@@ -106,39 +110,48 @@ def evaluate_research(model_path, algo, episodes=10, output_dir="../results"):
     fig_dir = os.path.join(output_dir, "figures")
     
     # 1. Temperature Heatmap (Zone 1 over episodes)
-    plt.figure(figsize=(10, 6))
+    fig, ax = plt.subplots(figsize=(10, 6))
     pivot_table = df.pivot(index="Episode", columns="Step", values="Zone1_Temp")
-    sns.heatmap(pivot_table, cmap="coolwarm", center=22)
-    plt.title("Zone 1 Temperature Heatmap (Episodes vs Steps)")
-    plt.savefig(os.path.join(fig_dir, "temp_heatmap.png"))
+    sns.heatmap(pivot_table, cmap="coolwarm", center=22, ax=ax, cbar_kws={'label': 'Temperature (°C)'})
+    plotting_utils.format_axes(ax, title="Zone 1 Temperature Heatmap", xlabel="Step", ylabel="Episode")
+    plotting_utils.save_figure(fig, os.path.join(fig_dir, "temp_heatmap.png"))
     plt.close()
     
     # 2. Reward Distribution
-    plt.figure(figsize=(8, 5))
-    sns.histplot(df["Reward"], kde=True, color="purple")
-    plt.title("Reward Distribution Analysis")
-    plt.savefig(os.path.join(fig_dir, "reward_dist.png"))
+    fig, ax = plt.subplots(figsize=(8, 5))
+    sns.histplot(df["Reward"], kde=True, color="purple", ax=ax, line_kws={'linewidth': 2})
+    plotting_utils.format_axes(ax, title="Reward Distribution Analysis", xlabel="Reward", ylabel="Frequency")
+    plotting_utils.save_figure(fig, os.path.join(fig_dir, "reward_dist.png"))
     plt.close()
     
     # 3. Correlation Matrix
-    plt.figure(figsize=(10, 8))
+    fig, ax = plt.subplots(figsize=(10, 8))
     corr_cols = ["Zone1_Temp", "Indoor_Humidity", "CO2", "AQI", "Outdoor_Temp", "Energy_Cost", "Reward"]
-    sns.heatmap(df[corr_cols].corr(), annot=True, cmap="coolwarm", fmt=".2f")
-    plt.title("State Variable Correlation Matrix")
-    plt.savefig(os.path.join(fig_dir, "correlation_matrix.png"))
+    sns.heatmap(df[corr_cols].corr(), annot=True, cmap="coolwarm", fmt=".2f", ax=ax)
+    plotting_utils.format_axes(ax, title="State Variable Correlation Matrix")
+    plotting_utils.save_figure(fig, os.path.join(fig_dir, "correlation_matrix.png"))
     plt.close()
     
     # 4. Shock Response (Outdoor vs Indoor)
-    plt.figure(figsize=(12, 6))
+    fig, ax = plt.subplots(figsize=(12, 6))
     # Take first episode for clarity
     ep0 = df[df["Episode"] == 0]
-    plt.plot(ep0["Step"], ep0["Outdoor_Temp"], label="Outdoor Temp (Disturbance)", linestyle="--", color="gray")
-    plt.plot(ep0["Step"], ep0["Zone1_Temp"], label="Zone 1 Temp (Controlled)", color="red")
-    plt.axhline(y=22, color="green", linestyle=":", label="Target")
-    plt.fill_between(ep0["Step"], 20, 24, color="green", alpha=0.1, label="Comfort Zone")
-    plt.title("System Response to Environmental Disturbances (Episode 0)")
-    plt.legend()
-    plt.savefig(os.path.join(fig_dir, "shock_response.png"))
+    ax.plot(ep0["Step"], ep0["Outdoor_Temp"], label="Outdoor Temp (Disturbance)", linestyle="--", color="gray")
+    ax.plot(ep0["Step"], ep0["Zone1_Temp"], label="Zone 1 Temp (Controlled)", color="red")
+    ax.axhline(y=22, color="green", linestyle=":", label="Target (22°C)")
+    
+    plotting_utils.add_comfort_band(ax, ep0["Step"], lower=20, upper=24)
+    plotting_utils.format_axes(ax, title="System Response to Environmental Disturbances (Episode 0)", xlabel="Time Step", ylabel="Temperature (°C)")
+    
+    # Annotate max disturbance
+    max_out = ep0["Outdoor_Temp"].max()
+    max_idx = ep0["Outdoor_Temp"].idxmax()
+    # Need relative step for x
+    step_at_max = ep0.loc[max_idx, "Step"]
+    # ax.annotate(f"Max Disturbance: {max_out:.1f}°C", xy=(step_at_max, max_out), xytext=(10, 10), textcoords='offset points')
+    
+    ax.legend()
+    plotting_utils.save_figure(fig, os.path.join(fig_dir, "shock_response.png"))
     plt.close()
 
     print("Research graphs generated.")
