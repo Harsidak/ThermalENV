@@ -149,7 +149,7 @@ if torch.cuda.is_available():
 env = ThermalEnv()
 env.seed(SEED)
 
-model = PPO.load("../models/energy_optimizer_agent_v2.zip", env=env, device='cpu')
+model = PPO.load("C:/Users/Banwa/Documents/pen paper/WORKING PAPERS/GITHUB REPOSITORIES/ThermalENV/V1/models/energy_optimizer_agent_v2", env=env, device='cpu')
 
 # =====================================================
 #                SIMULATION LOOP
@@ -179,6 +179,33 @@ if len(temps) < 2 or len(energy_use) < 2:
     print(f"⚠️ Insufficient data collected: {len(temps)} samples.")
     exit()
 
+
+# =====================================================
+#                VISUALIZATION & STYLING
+# =====================================================
+# Research-grade styling configuration
+plt.rcParams.update({
+    'font.family': 'serif',
+    'font.serif': ['Times New Roman', 'DejaVu Serif'],
+    'font.size': 12,
+    'axes.titlesize': 16,
+    'axes.labelsize': 14,
+    'xtick.labelsize': 12,
+    'ytick.labelsize': 12,
+    'legend.fontsize': 12,
+    'figure.titlesize': 18,
+    'axes.linewidth': 1.5,
+    'lines.linewidth': 2.0,
+    'lines.markersize': 6,
+    'grid.alpha': 0.3,
+    'grid.linestyle': '--',
+    'axes.grid': True,
+    'axes.axisbelow': True,
+    'figure.dpi': 300,
+    'savefig.dpi': 300,
+    'savefig.bbox': 'tight'
+})
+
 data = pd.DataFrame({
     'Temperature': temps,
     'Energy Use': energy_use
@@ -205,21 +232,35 @@ temp_mean, temp_std = np.mean(smooth_temp), np.std(smooth_temp)
 anomalies = np.abs(smooth_temp - temp_mean) > 2 * temp_std
 
 # =====================================================
-#                VISUALIZATION
+#                VISUALIZATION (DUAL AXIS)
 # =====================================================
-plt.figure(figsize=(10, 6))
-plt.plot(smooth_temp, label='Smoothed Temperature', color='tab:blue', linewidth=2)
-plt.plot(smooth_energy, label='Smoothed Energy Use', color='tab:orange', linewidth=2)
-plt.scatter(np.where(anomalies)[0], np.array(smooth_temp)[anomalies],
-            color='red', label='Anomalies', zorder=5)
+fig, ax1 = plt.subplots(figsize=(10, 6))
 
-plt.title('Thermal Environment — PPO Energy Optimization', fontsize=14, weight='bold')
-plt.xlabel('Time Steps')
-plt.ylabel('Values')
-plt.legend()
-plt.grid(alpha=0.3)
+color_temp = 'tab:blue'
+ax1.set_xlabel('Time Steps (Simulation ticks)')
+ax1.set_ylabel('Indoor Temperature (°C)', color=color_temp)
+ax1.plot(smooth_temp, label='Smoothed Temperature', color=color_temp, linewidth=2.5)
+ax1.tick_params(axis='y', labelcolor=color_temp)
+
+# Create a second y-axis for energy
+ax2 = ax1.twinx()  
+color_energy = 'tab:orange'
+ax2.set_ylabel('Energy Use Proxy (Reward Magnitude)', color=color_energy)  
+ax2.plot(smooth_energy, label='Smoothed Energy Use', color=color_energy, linewidth=2.5, linestyle='--')
+ax2.tick_params(axis='y', labelcolor=color_energy)
+
+# Highlight anomalies on the temperature axis
+ax1.scatter(np.where(anomalies)[0], np.array(smooth_temp)[anomalies],
+            facecolors='none', edgecolors='red', s=80, linewidth=2, label='Anomalies', zorder=5)
+
+# Combined legend
+lines_1, labels_1 = ax1.get_legend_handles_labels()
+lines_2, labels_2 = ax2.get_legend_handles_labels()
+ax1.legend(lines_1 + lines_2, labels_1 + labels_2, loc='upper left', frameon=True, framealpha=0.9)
+
+plt.title('Thermal Environment — PPO Energy Optimization Analysis', weight='bold', pad=15)
 plt.tight_layout()
-plt.savefig('thermal_performance_analysis.png', dpi=300)
+plt.savefig('thermal_performance_analysis.png')
 plt.show()
 
 # =====================================================
@@ -243,12 +284,18 @@ for ep in range(test_episodes):
 print(f"Average reward: {np.mean(total_rewards):.2f}")
 print(f"Reward variance: {np.var(total_rewards):.2f}")
 
-plt.figure(figsize=(8, 4))
-plt.plot(total_rewards, marker='o')
-plt.title('Test Episode Rewards')
-plt.xlabel('Episode')
-plt.ylabel('Reward')
-plt.grid(alpha=0.3)
+plt.figure(figsize=(8, 5))
+plt.plot(total_rewards, marker='o', color='tab:green', linestyle='-', linewidth=2, markersize=8, label='Episode Reward')
+
+# Add a mean line
+mean_reward = np.mean(total_rewards)
+plt.axhline(mean_reward, color='black', linestyle='--', alpha=0.7, label=f'Mean: {mean_reward:.2f}')
+
+plt.title('Test Episode Rewards Evaluation', weight='bold', pad=15)
+plt.xlabel('Test Episode Index')
+plt.ylabel('Total Cumulative Reward')
+plt.legend(frameon=True, framealpha=0.9)
 plt.tight_layout()
-plt.savefig('Test_Episode_Rewards.png', dpi=300)
+plt.savefig('Test_Episode_Rewards.png')
 plt.show()
+
