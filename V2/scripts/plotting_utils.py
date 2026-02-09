@@ -28,8 +28,8 @@ def set_research_style():
         'grid.linestyle': '--',
         'axes.linewidth': 1.5,
         'figure.figsize': (12, 6),
-        'figure.dpi': 300,
-        'savefig.dpi': 300,
+        'figure.dpi': 600,
+        'savefig.dpi': 600,
         'savefig.bbox': 'tight',
         'savefig.transparent': False
     })
@@ -50,14 +50,38 @@ def format_axes(ax, title=None, xlabel=None, ylabel=None):
     ax.spines['top'].set_visible(False)
     ax.spines['right'].set_visible(False)
     
-def save_figure(fig, path, dpi=300):
+def save_figure(fig, path, dpi=600, scale=4):
     """
     Saves the figure with high resolution and tight layout.
+    Also saves a vector version with _VEC suffix.
     """
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
-    fig.tight_layout()
-    fig.savefig(path, dpi=dpi)
-    print(f"Saved figure to {path}")
+    
+    # 1. Save standard image (High DPI)
+    try:
+        # Check if it's a matplotlib figure
+        if hasattr(fig, 'savefig'):
+            fig.tight_layout()
+            fig.savefig(path, dpi=dpi)
+            
+            # 2. Save Vector Version
+            base, ext = os.path.splitext(path)
+            vec_path = f"{base}_VEC.svg"
+            fig.savefig(vec_path, format='svg')
+            print(f"Saved figures to {path} (DPI={dpi}) and {vec_path}")
+            
+        # Check if it's a plotly figure (Generic check)
+        elif hasattr(fig, 'write_image'):
+            # For plotly, use scale
+            fig.write_image(path, scale=scale)
+            
+            base, ext = os.path.splitext(path)
+            vec_path = f"{base}_VEC.svg"
+            fig.write_image(vec_path)
+            print(f"Saved Plotly figures to {path} (scale={scale}) and {vec_path}")
+            
+    except Exception as e:
+        print(f"Error saving figure {path}: {e}")
 
 def annotate_peaks(ax, x, y, label=None, color='red', threshold=None):
     """
