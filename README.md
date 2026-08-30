@@ -120,14 +120,17 @@ ThermalENV/
 If you find this code or research helpful in your work, please cite the paper:
 
 ```bibtex
-@inproceedings{banwait2026reinforcement,
-  title={Reinforcement Learning-Based Thermal Optimisation: A PPO-Driven Framework for Energy-Efficient Environmental Control},
+@INPROCEEDINGS{11620768,
   author={Banwait, Harsidak Singh and Prabha, Chander},
-  booktitle={2026 6th International Conference on Intelligent Technologies (CONIT)},
+  booktitle={2026 6th International Conference on Intelligent Technologies (CONIT)}, 
+  title={Reinforcement Learning-Based Thermal Optimisation: A PPO-Driven Framework for Energy-Efficient Environmental Control}, 
   year={2026},
-  organization={IEEE},
-  doi={10.1109/CONIT69683.2026.11620768}
-}
+  volume={},
+  number={},
+  pages={1-6},
+  keywords={Buildings;HVAC;Modeling;Energy;Optimization;Printing;Temperature;Learning (artificial intelligence);Safety;Timing;Proximal Policy Optimisation;Reinforcement Learning;PID controllers;HVAC;artificial neural networks},
+  doi={10.1109/CONIT69683.2026.11620768}}
+
 ```
 
 ## 📄 License
