@@ -22,7 +22,6 @@ venv.bak/
 # *.zip
 
 # Results and Logs
-results/
 tb/
 *.png
 *.csv

@@ -1,59 +1,138 @@
-# Intelligent Building Control System (ThermalENV)
+# Reinforcement Learning-Based Thermal Optimisation: A PPO-Driven Framework for Energy-Efficient Environmental Control
 
-This repository contains the development and evolution of an Intelligent Building Control System using Deep Reinforcement Learning (DRL). The project is organized into two major versions, representing the progression from a prototype to a sophisticated, multi-objective control system.
+![Python](https://img.shields.io/badge/python-3.8+-blue.svg)
+![PyTorch](https://img.shields.io/badge/PyTorch-EE4C2C?style=flat&logo=pytorch&logoColor=white)
+![Stable Baselines3](https://img.shields.io/badge/Stable_Baselines3-201547?style=flat)
+![Gymnasium](https://img.shields.io/badge/Gymnasium-v0.29+-green)
 
-## Repository Structure
+This repository contains the official implementation of the paper **"Reinforcement Learning-Based Thermal Optimisation: A PPO-Driven Framework for Energy-Efficient Environmental Control"** (presented at the 2026 6th International Conference on Intelligent Technologies - CONIT).
 
-### [V1: Prototype & Baseline](V1/)
-Version 1 represents the initial proof-of-concept. It focuses on establishing the core thermal environment and training a basic PPO agent for energy optimization.
+[📄 Read the full paper on IEEE Xplore](https://ieeexplore.ieee.org/document/11620768)
 
--   **Key Features**: Single-zone thermal model, basic energy/comfort trade-off.
--   **Goal**: Validate the feasibility of DRL for HVAC control.
--   **Contents**:
-    -   `src/`: Core environment (`thermal_env.py`) and agent scripts.
-    -   `models/`: Trained PPO models.
-    -   `results/`: Performance plots (Temperature vs Energy).
+## 📖 Abstract
 
-### [V2: Advanced Multi-Objective System](V2/)
-Version 2 is the "PhD-grade" evolution of the system, introducing complex real-world constraints and human-centric features.
+Modern buildings consume an enormous portion of global energy, primarily driven by HVAC (heating, cooling, and air conditioning) systems. Existing research utilizing traditional reinforcement learning (RL) models has shown energy savings, but often struggles with multi-objective optimization (thermal comfort, humidity, and air quality) and safety during unexpected disturbances. 
 
--   **Key Features**:
-    -   **Multi-Zone Control**: Manages 3 distinct zones with independent thermal dynamics.
-    -   **Human-Centric Comfort**: Incorporates PMV (Predicted Mean Vote) approximations and personalized comfort profiles.
-    -   **Explainable AI (XAI)**: A dedicated module that generates natural language explanations for the agent's actions (e.g., "Ventilation increased due to high CO2").
-    -   **Safety Shield**: Deterministic overrides to ensure critical safety constraints are never violated.
--   **Goal**: Create a robust, transparent, and deployable system for smart buildings.
--   **Contents**:
-    -   `src/`: Advanced environment and agent architecture.
-    -   `models/`: Checkpoints for PPO/A2C agents.
-    -   `docs/`: Detailed documentation and mathematical formulations.
-    -   `results/`: Comprehensive metrics and evaluation plots.
+This work introduces a **Building Energy System (BES)** that combines **Deep Reinforcement Learning (DRL)** via Proximal Policy Optimisation (PPO) with a **Rule-Based Safety Shield**. Modeled as a Partially Observable Constrained Markov Decision Process (PO-CMDP), our physics-based simulation environment optimizes HVAC systems under realistic constraints. Results demonstrate that the agent successfully improves comfort, reduces energy consumption, and maintains safe operation even under adverse conditions like sensor failure or sudden environmental changes.
 
-## Getting Started
+## ✨ Key Features
+
+- **Physics-Informed Simulation**: A custom Gymnasium (v0.29+) environment modeling thermal dynamics (Newton's Law of Cooling), indoor air quality ($CO_2$ & AQI), humidity, and energy systems (solar, grid, battery).
+- **Rule-Based Safety Shield**: A deterministic supervisory layer that prevents unsafe RL actions (e.g., extreme temperatures or high $CO_2$) in real-time, making the framework deployable in real-world scenarios.
+- **PO-CMDP Formulation**: Addresses partial observability (e.g., sensor noise) and multi-objective rewards balancing thermal comfort, IAQ, and energy cost.
+- **Robust & Resilient**: Tested against adversarial fault scenarios including sensor noise, missing sensors, AQI spikes, solar blackouts, and battery failures.
+
+## 🏗 System Architecture
+
+### Observation Space ($\mathcal{S}$)
+A 15-dimensional continuous state vector representing the environment:
+- **Indoor Climate**: Zone Temperatures (3 zones), Humidity, $CO_2$ level, Air Quality Index (AQI).
+- **Outdoor Conditions**: Temperature, Humidity, Weather Condition (Sunny/Cloudy/Rainy), Solar Generation.
+- **System & Economic**: Energy Price, Battery Level, Occupancy, Time of Day.
+
+### Action Space ($\mathcal{A}$)
+A 9-dimensional multi-discrete action space controlling the building subsystems:
+- **HVAC Modes** (Zones 1-3): Off, Cool, Heat, Eco.
+- **Fan Speeds** (Zones 1-3): Off, Low, Medium, High.
+- **Ventilation**: Off, Low, High.
+- **Air Purifier**: Off, On.
+- **Dehumidifier**: Off, On.
+
+### Safety Shield Enforcement
+Predefined safety limits override the RL agent's actions when constraints are violated:
+- **Overheating ($T_{in} > 32^\circ C$)**: Forced Max Cool.
+- **Freezing ($T_{in} < 16^\circ C$)**: Forced Max Heat.
+- **Suffocation Risk ($CO_2 > 1500$ ppm)**: Forced High Ventilation.
+- **Toxic Air ($AQI > 150$)**: Purifier On, Ventilation Off (seal the room).
+
+## 🚀 Installation & Usage
 
 ### Prerequisites
--   Python 3.8+
--   `gymnasium`
--   `stable-baselines3`
--   `numpy`, `pandas`, `matplotlib`
+- Python 3.8+
+- PyTorch
+- Stable-Baselines3
+- Gymnasium
 
-### Running V1 (Prototype)
+### Installation
+Clone the repository and install dependencies:
 ```bash
-cd V1/src
-python test_agent.py
+git clone https://github.com/username/ThermalENV.git
+cd ThermalENV
+pip install -r requirements.txt
 ```
 
-### Running V2 (Advanced)
-Please refer to the [V2 README](V2/README.md) for detailed installation and usage instructions.
+### Training the Agent
+Train the PPO agent for 200,000 timesteps using 4 parallel CPU environments:
+```bash
+python scripts/train.py --algo PPO --timesteps 200000
+```
+*Models will be saved in the `models/` directory.*
 
-## Citation
-If you use this code in your research, please cite:
+### Evaluation & Testing
+Evaluate a trained model and generate metrics (including safety override logs):
+```bash
+python scripts/evaluate.py --model models/hvac_ppo_final
+```
+
+### Analysis & Robustness Tests
+Generate plots (temporal temperature evolution, Pearson correlation matrices, robustness tests):
+```bash
+python scripts/analyze.py --model models/hvac_ppo_final
+```
+*All generated plots and logs are saved in the `Results/` directory.*
+
+## 📊 Results and Discussion
+
+- **Thermal Regulation**: The system demonstrates predictive control by pre-emptively cooling the environment when outdoor temperatures and sunlight increase.
+- **Robustness**: The framework maintains functional control under compound environmental and hardware stress situations (e.g., AQI spikes, sensor noise).
+- **Safety Compliance**: The rule-based shield ensures $CO_2$ and AQI levels remain strictly within health-related thresholds without interfering with the learning process.
+
+### Key Visualizations
+
+![Temperature vs Comfort](Results/figures/temp_vs_comfort_VEC.svg)
+*Figure 1: Temporal evolution of indoor temperatures across zones versus thermal comfort bounds.*
+
+![Robustness to Shocks](Results/figures/robustness_shock_response_VEC.svg)
+*Figure 2: System response and robustness during adversarial shock scenarios.*
+
+![Air Quality Trends](Results/figures/air_quality_trends_VEC.svg)
+*Figure 3: Indoor air quality (CO2 & AQI) maintenance under varying occupancy and environmental conditions.*
+
+## 📁 Repository Structure
+```
+ThermalENV/
+├── scripts/
+│   ├── thermal_env.py        # Gymnasium environment with physics-based dynamics & safety shield
+│   ├── train.py              # PPO/A2C training script with Stable-Baselines3
+│   ├── evaluate.py           # Model evaluation and explainability
+│   ├── analyze.py            # Generates plots, correlation matrices, and metrics
+│   └── test_robustness.py    # Fault-injection testing (sensor noise, blackouts)
+├── models/                   # Saved RL agent checkpoints (.zip)
+├── Results/                  # Output directory for logs, figures, and metrics
+│   ├── logs/
+│   ├── figures/
+│   ├── metrics/
+│   └── robustness_tests/
+└── tests/                    # Unit tests and environment verification
+```
+
+## 📝 Citation
+If you find this code or research helpful in your work, please cite the paper:
 
 ```bibtex
-@software{thermalenv_2025,
-  author = {Research Team},
-  title = {Intelligent Building Control System: From Prototype to Advanced Control},
-  year = {2025},
-  url = {https://github.com/yourusername/ThermalENV}
+@inproceedings{banwait2026reinforcement,
+  title={Reinforcement Learning-Based Thermal Optimisation: A PPO-Driven Framework for Energy-Efficient Environmental Control},
+  author={Banwait, Harsidak Singh and Prabha, Chander},
+  booktitle={2026 6th International Conference on Intelligent Technologies (CONIT)},
+  year={2026},
+  organization={IEEE},
+  doi={10.1109/CONIT69683.2026.11620768}
 }
 ```
+
+## 📄 License
+This project is licensed under the Apache License 2.0. See the `LICENSE` file for details.
+
+## ⚠️ Important Note on Evaluation
+> [!NOTE]
+> All of the metrics, graphs, and results presented in this repository were **generated and tested locally**. Furthermore, while the current model demonstrates strong performance, **the model might yield even better results if the hyperparameters are tuned in a more optimal way**. Utilizing hyperparameter optimization libraries like [Optuna](https://optuna.org/) to fine-tune the model parameters could lead to significant performance improvements and greater energy savings.
