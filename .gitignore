@@ -21,6 +21,10 @@ venv.bak/
 models/*
 !models/hvac_ppo_final.zip
 
+# Training runs: checkpoints, Optuna studies, W&B files
+runs/
+wandb/
+
 # Results and Logs
 tb/
 *.png

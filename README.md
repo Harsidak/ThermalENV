@@ -25,7 +25,7 @@ This work introduces a **Building Energy System (BES)** that combines **Deep Rei
 ## 🏗 System Architecture
 
 ### Observation Space ($\mathcal{S}$)
-A 15-dimensional continuous state vector representing the environment:
+A 14-dimensional continuous state vector representing the environment (15 with the optional comfort signal):
 - **Indoor Climate**: Zone Temperatures (3 zones), Humidity, $CO_2$ level, Air Quality Index (AQI).
 - **Outdoor Conditions**: Temperature, Humidity, Weather Condition (Sunny/Cloudy/Rainy), Solar Generation.
 - **System & Economic**: Energy Price, Battery Level, Occupancy, Time of Day.
@@ -60,11 +60,19 @@ pip install -r requirements.txt
 ```
 
 ### Training the Agent
-Train the PPO agent for 200,000 timesteps using 4 parallel CPU environments:
 ```bash
-python scripts/train.py --algo PPO --timesteps 200000
+python scripts/train.py --name my_run              # new run on the harder simulator (v2)
+python scripts/train.py --name my_run --resume     # continue after a stop or crash
 ```
-*Models will be saved in the `models/` directory.*
+Each run lives in `runs/<name>/`: settings, history, checkpoints and `best.zip`. The best version is picked by the benchmark score on validation seeds, never by the reward. Useful options: `--algo PPO|A2C|MaskablePPO|RecurrentPPO`, `--sim v1|v2`, `--reward new|paper`, `--seed`.
+
+Metrics go to [Weights & Biases](https://wandb.ai). Put `WANDB_API_KEY=...` in `.env`, or pass `--wandb offline` or `--wandb off`.
+
+Search for better hyperparameters with [Optuna](https://optuna.org/), then train with them:
+```bash
+python scripts/tune.py --study ppo_v2 --trials 30  # run again to add more trials
+python scripts/train.py --name tuned --params runs/optuna/ppo_v2/best_params.json
+```
 
 ### Evaluation & Testing
 Evaluate a trained model and generate metrics (including safety override logs):
@@ -72,6 +80,14 @@ Evaluate a trained model and generate metrics (including safety override logs):
 python scripts/evaluate.py
 ```
 This uses `models/hvac_ppo_final` by default; pass `--model` to evaluate another one. Intermediate training checkpoints are on the [Releases page](https://github.com/Harsidak/ThermalENV/releases).
+
+Compare controllers fairly, on the same weather and against tuned baselines:
+```bash
+python scripts/benchmark.py                                  # the published model
+python scripts/benchmark.py --models runs/my_run/best.zip    # your own
+python scripts/planner.py                                    # how much is left to win?
+```
+The winner is the cheapest controller that keeps people comfortable and safe. Reports are saved in `Results/benchmark/`.
 
 Run the unit tests:
 ```bash
@@ -107,7 +123,12 @@ python scripts/analyze.py --model models/hvac_ppo_final
 ThermalENV/
 ├── scripts/
 │   ├── thermal_env.py        # Gymnasium environment with physics-based dynamics & safety shield
-│   ├── train.py              # PPO/A2C training script with Stable-Baselines3
+│   ├── thermal_env_v2.py     # Harder version: changing prices, occupancy, seasons, heat-pump efficiency
+│   ├── rewards.py            # Training reward, version 2
+│   ├── train.py              # Training with checkpoints, resume and W&B logging
+│   ├── tune.py               # Hyperparameter search with Optuna
+│   ├── benchmark.py          # Fair comparison of controllers, and the score
+│   ├── planner.py            # Planner that sees the future: the most any controller could save
 │   ├── evaluate.py           # Model evaluation and explainability
 │   ├── analyze.py            # Generates plots, correlation matrices, and metrics
 │   └── test_robustness.py    # Fault-injection testing (sensor noise, blackouts)

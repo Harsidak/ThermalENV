@@ -5,7 +5,14 @@ gymnasium==1.2.2
 torch==2.8.0
 numpy==2.2.6
 
+# Training
+sb3-contrib==2.7.0    # must match the stable-baselines3 version
+optuna==5.1.0
+wandb==0.32.0
+python-dotenv==1.2.4
+
 # Evaluation and plotting
+scipy==1.18.1
 pandas==3.1.2
 matplotlib==3.11.2
 seaborn==0.13.2

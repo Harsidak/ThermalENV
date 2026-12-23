@@ -136,11 +136,14 @@ class ThermalEnv(gym.Env):
 
     def step(self, action):
         # --- Safety Shield ---
+        self.overridden = False
         if self.safety_shield:
             action, override_info = self._apply_safety_shield(action)
+            self.overridden = override_info is not None
             if override_info:
                 self._log_safety_violation(override_info)
 
+        self.last_action = action  # what actually ran, after the shield
         self.steps_count += 1
         self.time_of_day = (self.time_of_day + 0.25) % 24 # 15 min steps
         
@@ -226,11 +229,16 @@ class ThermalEnv(gym.Env):
         self.aqi = np.clip(self.aqi, 0, 500)
         self.indoor_humidity = np.clip(self.indoor_humidity, 20, 90)
 
+    def _hvac_load(self, modes, fans):
+        return np.sum([(fans[k]+1)*1.0 for k in range(3) if modes[k] != 0])
+
+    def _total_load(self, modes, fans, vent, purifier, dehumidifier):
+        aux_load = (vent * 0.2) + (purifier * 0.1) + (dehumidifier * 0.5)
+        return self._hvac_load(modes, fans) + aux_load
+
     def _manage_energy(self, modes, fans, vent, purifier, dehumidifier):
         # Calculate Load (kW)
-        hvac_load = np.sum([(fans[k]+1)*1.0 for k in range(3) if modes[k] != 0])
-        aux_load = (vent * 0.2) + (purifier * 0.1) + (dehumidifier * 0.5)
-        total_load = hvac_load + aux_load
+        total_load = self._total_load(modes, fans, vent, purifier, dehumidifier)
         
         # Net Energy
         net_energy = total_load - self.solar_gen
