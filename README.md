@@ -1,9 +1,9 @@
 # Reinforcement Learning-Based Thermal Optimisation: A PPO-Driven Framework for Energy-Efficient Environmental Control
 
-![Python](https://img.shields.io/badge/python-3.8+-blue.svg)
+![Python](https://img.shields.io/badge/python-3.12-blue.svg)
 ![PyTorch](https://img.shields.io/badge/PyTorch-EE4C2C?style=flat&logo=pytorch&logoColor=white)
 ![Stable Baselines3](https://img.shields.io/badge/Stable_Baselines3-201547?style=flat)
-![Gymnasium](https://img.shields.io/badge/Gymnasium-v0.29+-green)
+![Gymnasium](https://img.shields.io/badge/Gymnasium-v1.2-green)
 
 This repository contains the official implementation of the paper **"Reinforcement Learning-Based Thermal Optimisation: A PPO-Driven Framework for Energy-Efficient Environmental Control"** (presented at the 2026 6th International Conference on Intelligent Technologies - CONIT).
 
@@ -17,7 +17,7 @@ This work introduces a **Building Energy System (BES)** that combines **Deep Rei
 
 ## ✨ Key Features
 
-- **Physics-Informed Simulation**: A custom Gymnasium (v0.29+) environment modeling thermal dynamics (Newton's Law of Cooling), indoor air quality ($CO_2$ & AQI), humidity, and energy systems (solar, grid, battery).
+- **Physics-Informed Simulation**: A custom Gymnasium environment modeling thermal dynamics (Newton's Law of Cooling), indoor air quality ($CO_2$ & AQI), humidity, and energy systems (solar, grid, battery).
 - **Rule-Based Safety Shield**: A deterministic supervisory layer that prevents unsafe RL actions (e.g., extreme temperatures or high $CO_2$) in real-time, making the framework deployable in real-world scenarios.
 - **PO-CMDP Formulation**: Addresses partial observability (e.g., sensor noise) and multi-objective rewards balancing thermal comfort, IAQ, and energy cost.
 - **Robust & Resilient**: Tested against adversarial fault scenarios including sensor noise, missing sensors, AQI spikes, solar blackouts, and battery failures.
@@ -48,15 +48,13 @@ Predefined safety limits override the RL agent's actions when constraints are vi
 ## 🚀 Installation & Usage
 
 ### Prerequisites
-- Python 3.8+
-- PyTorch
-- Stable-Baselines3
-- Gymnasium
+- Python 3.12 (trained and tested on 3.12.10)
+- PyTorch, Stable-Baselines3 and Gymnasium, pinned in `requirements.txt`
 
 ### Installation
 Clone the repository and install dependencies:
 ```bash
-git clone https://github.com/username/ThermalENV.git
+git clone https://github.com/Harsidak/ThermalENV.git
 cd ThermalENV
 pip install -r requirements.txt
 ```
@@ -71,7 +69,13 @@ python scripts/train.py --algo PPO --timesteps 200000
 ### Evaluation & Testing
 Evaluate a trained model and generate metrics (including safety override logs):
 ```bash
-python scripts/evaluate.py --model models/hvac_ppo_final
+python scripts/evaluate.py
+```
+This uses `models/hvac_ppo_final` by default; pass `--model` to evaluate another one. Intermediate training checkpoints are on the [Releases page](https://github.com/Harsidak/ThermalENV/releases).
+
+Run the unit tests:
+```bash
+pytest
 ```
 
 ### Analysis & Robustness Tests
@@ -107,13 +111,14 @@ ThermalENV/
 │   ├── evaluate.py           # Model evaluation and explainability
 │   ├── analyze.py            # Generates plots, correlation matrices, and metrics
 │   └── test_robustness.py    # Fault-injection testing (sensor noise, blackouts)
-├── models/                   # Saved RL agent checkpoints (.zip)
+├── models/                   # Final trained agent (hvac_ppo_final.zip)
 ├── Results/                  # Output directory for logs, figures, and metrics
 │   ├── logs/
 │   ├── figures/
 │   ├── metrics/
 │   └── robustness_tests/
-└── tests/                    # Unit tests and environment verification
+├── tests/                    # Unit tests (pytest)
+└── requirements.txt          # Pinned dependencies
 ```
 
 ## 📝 Citation

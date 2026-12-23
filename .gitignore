@@ -17,15 +17,16 @@ venv.bak/
 .vscode/
 *.swp
 
-# Models (Optional: keep if small, ignore if large)
-# models/
-# *.zip
+# Models: only the final model is tracked; checkpoints go to GitHub Releases
+models/*
+!models/hvac_ppo_final.zip
 
 # Results and Logs
 tb/
 *.png
 *.csv
 *.txt
+!requirements.txt
 debug_output.txt
 
 # System

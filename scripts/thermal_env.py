@@ -10,10 +10,10 @@ class ThermalEnv(gym.Env):
     """
     Next-Generation Intelligent Building Control Environment
     
-    State Space (19 dims):
+    State Space (14 dims, 15 with the comfort signal):
     - Indoor: Temp (3 zones), Humidity, CO2, AQI
     - Outdoor: Temp, Humidity, Weather Condition (Sunny/Cloudy/Rainy), Solar Irradiance
-    - Energy: Price, Battery Level, Grid Status
+    - Energy: Price, Battery Level
     - System: Occupancy, Time of Day
     
     Action Space (MultiDiscrete):
@@ -130,7 +130,9 @@ class ThermalEnv(gym.Env):
             comfort = max(0, 1.0 - (temp_dist / 5.0))
             obs.append(comfort)
             
-        return np.array(obs, dtype=np.float32)
+        # Solar gain and body heat can push readings slightly past the declared limits
+        obs = np.array(obs, dtype=np.float32)
+        return np.clip(obs, self.observation_space.low, self.observation_space.high)
 
     def step(self, action):
         # --- Safety Shield ---

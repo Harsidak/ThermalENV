@@ -1,254 +1,105 @@
-# from stable_baselines3 import PPO
-# from thermal_env import ThermalEnv
-# import pandas as pd
-# from scipy.signal import savgol_filter
-# from scipy.stats import pearsonr
-# import matplotlib.pyplot as plt
-# import random
-# import torch
-# import numpy as np
-#
-# SEED = 42
-# np.random.seed(SEED)
-# random.seed(SEED)
-# torch.manual_seed(SEED)
-# if torch.cuda.is_available():
-#     torch.cuda.manual_seed(SEED)
-#
-# # Init env & model
-# env = ThermalEnv()
-# env.seed(SEED)
-# model = PPO.load("energy_optimizer_agent", env=env, device='cpu')
-#
-# # --- INIT ENVIRONMENT & MODEL ---
-# env = ThermalEnv()
-# model = PPO.load("energy_optimizer_agent")
-#
-# # --- DATA TRACKERS ---
-# temps = []
-# energy_use = []
-#
-# # --- SIMULATION LOOP ---
-# obs = env.reset()
-#
-# # If env.reset() returns (obs, info), keep only obs
-# if isinstance(obs, tuple):
-#     obs = obs[0]
-#
-# for step in range(200):
-#     action, _ = model.predict(obs)
-#
-#     result = env.step(action)
-#
-#     # Handle both API versions
-#     if len(result) == 4:
-#         obs, reward, done, info = result
-#     elif len(result) == 5:
-#         obs, reward, terminated, truncated, info = result
-#         done = terminated or truncated
-#     else:
-#         raise ValueError("Unexpected number of return values from env.step()")
-#
-#     # collect data
-#     temps.append(getattr(env, 'indoor_temp', float(obs[0]) if isinstance(obs, (list, np.ndarray)) else 0))
-#     energy_use.append(info.get('energy_use', abs(reward)))
-#
-#     if done:
-#         obs = env.reset()
-#         if isinstance(obs, tuple):
-#             obs = obs[0]
-#
-#
-# # --- SAFETY CHECK ---
-# if len(temps) < 2 or len(energy_use) < 2:
-#     print(f"⚠️ Insufficient data. Collected only {len(temps)} points.")
-#     exit()
-#
-# # --- ANALYTICAL VISUALIZATION BLOCK ---
-# data = pd.DataFrame({'Temperature': temps, 'Energy Use': energy_use})
-#
-# # Compute correlation safely
-# corr, _ = pearsonr(data['Temperature'], data['Energy Use'])
-# print(f"\n Correlation between Temperature and Energy Use: {corr:.3f}")
-#
-# # Smooth curves (Savitzky–Golay filter)
-# window = 11 if len(data) > 11 else len(data) - 1
-# if window % 2 == 0:  # must be odd
-#     window -= 1
-# smooth_temp = savgol_filter(data['Temperature'], window, 3)
-# smooth_energy = savgol_filter(data['Energy Use'], window, 3)
-#
-# # Detect anomalies — large deviations
-# temp_mean, temp_std = np.mean(smooth_temp), np.std(smooth_temp)
-# anomalies = np.abs(smooth_temp - temp_mean) > 2 * temp_std
-#
-# # --- VISUALIZATION ---
-# plt.figure(figsize=(10,6))
-# plt.plot(smooth_temp, label='Smoothed Temperature', color='tab:blue', linewidth=2)
-# plt.plot(smooth_energy, label='Smoothed Energy Use', color='tab:orange', linewidth=2)
-#
-# # Highlight anomalies
-# plt.scatter(np.where(anomalies)[0], np.array(smooth_temp)[anomalies], color='red', label='Anomalies', zorder=5)
-#
-# # Styling
-# plt.title('Thermal Environment — AI Energy Optimization', fontsize=14, weight='bold')
-# plt.xlabel('Time Steps')
-# plt.ylabel('Values')
-# plt.legend()
-# plt.grid(alpha=0.3)
-# plt.tight_layout()
-#
-# # Save figure (for paper/report)
-# plt.savefig('thermal_performance_analysis.png', dpi=300)
-# plt.show()
-# test_episodes = 10
-# total_rewards = []
-#
-# for ep in range(test_episodes):
-#     obs, _ = env.reset()
-#     done = False
-#     ep_reward = 0
-#     while not done:
-#         action, _ = model.predict(obs)
-#         obs, reward, done, _, _ = env.step(action)
-#         ep_reward += reward
-#     total_rewards.append(ep_reward)
-#
-# print("Average reward:", round(np.mean(total_rewards),2))
-# print("Reward variance:", round(np.var(total_rewards),2))
-# plt.plot(total_rewards)
-# plt.title('Test Episode Rewards')
-# plt.xlabel('Episode')
-# plt.ylabel('Reward')
-# plt.savefig('Test_Episode_Rewards.png', dpi=300)
-#
-# plt.show()
-from stable_baselines3 import PPO
-from thermal_env import ThermalEnv
-import pandas as pd
-from scipy.signal import savgol_filter
-from scipy.stats import pearsonr
-import matplotlib.pyplot as plt
-import random
-import torch
+import os
+
 import numpy as np
+import pytest
+from stable_baselines3 import PPO
 
-# =====================================================
-#                GLOBAL SEEDING
-# =====================================================
-SEED = 42
-np.random.seed(SEED)
-random.seed(SEED)
-torch.manual_seed(SEED)
-if torch.cuda.is_available():
-    torch.cuda.manual_seed(SEED)
+from evaluate import DEFAULT_MODEL
+from thermal_env import ThermalEnv
 
-# =====================================================
-#                INIT ENV + MODEL
-# =====================================================
-env = ThermalEnv()
-env.seed(SEED)
+IDLE = [0] * 9
 
-model = PPO.load("energy_optimizer_agent_v2.zip", env=env, device='cpu')
 
-# =====================================================
-#                SIMULATION LOOP
-# =====================================================
-temps = []
-energy_use = []
-rewards = []
+@pytest.fixture
+def env():
+    env = ThermalEnv()
+    env.reset(seed=42)
+    return env
 
-obs, _ = env.reset(seed=SEED)
 
-for step in range(300):
-    action, _ = model.predict(obs)
-    obs, reward, done, truncated, info = env.step(action)
+@pytest.fixture(scope="module")
+def model():
+    return PPO.load(DEFAULT_MODEL, device="cpu")
 
-    # Capture temperature + reward-based energy proxy
-    temps.append(env.indoor_temp)
-    energy_use.append(abs(reward))  # proxy for energy intensity
-    rewards.append(reward)
 
-    if done or truncated:
-        obs, _ = env.reset(seed=SEED)
+# --- Environment ---
 
-# =====================================================
-#                VALIDATION BLOCK
-# =====================================================
-if len(temps) < 2 or len(energy_use) < 2:
-    print(f"⚠️ Insufficient data collected: {len(temps)} samples.")
-    exit()
+@pytest.mark.parametrize("comfort_signal, dims", [(False, 14), (True, 15)])
+def test_observation_size(comfort_signal, dims):
+    env = ThermalEnv(enable_comfort_signal=comfort_signal)
+    obs, _ = env.reset(seed=42)
+    assert obs.shape == env.observation_space.shape == (dims,)
 
-data = pd.DataFrame({
-    'Temperature': temps,
-    'Energy Use': energy_use
-})
 
-# --- Compute correlation ---
-corr, _ = pearsonr(data['Temperature'], data['Energy Use'])
-print(f"\n🔍 Correlation between Temperature and Energy Use: {corr:.3f}")
+def random_rollout(env, steps=500):
+    env.action_space.seed(42)
+    return [env.step(env.action_space.sample()) for _ in range(steps)]
 
-# =====================================================
-#                SMOOTHING + ANALYSIS
-# =====================================================
-window = min(len(data) - 1, 21)
-if window % 2 == 0:
-    window -= 1
-if window < 3:
-    window = 3
 
-smooth_temp = savgol_filter(data['Temperature'], window, 3)
-smooth_energy = savgol_filter(data['Energy Use'], window, 3)
+def test_random_rollout_is_sane(env):
+    for obs, reward, _, _, info in random_rollout(env):
+        assert np.all(np.isfinite(obs))
+        assert np.isfinite(reward)
+        assert info["energy_cost"] >= 0
 
-# Detect anomalies
-temp_mean, temp_std = np.mean(smooth_temp), np.std(smooth_temp)
-anomalies = np.abs(smooth_temp - temp_mean) > 2 * temp_std
 
-# =====================================================
-#                VISUALIZATION
-# =====================================================
-plt.figure(figsize=(10, 6))
-plt.plot(smooth_temp, label='Smoothed Temperature', color='tab:blue', linewidth=2)
-plt.plot(smooth_energy, label='Smoothed Energy Use', color='tab:orange', linewidth=2)
-plt.scatter(np.where(anomalies)[0], np.array(smooth_temp)[anomalies],
-            color='red', label='Anomalies', zorder=5)
+def test_observations_stay_in_bounds(env):
+    assert all(env.observation_space.contains(step[0]) for step in random_rollout(env))
 
-plt.title('Thermal Environment — PPO Energy Optimization', fontsize=14, weight='bold')
-plt.xlabel('Time Steps')
-plt.ylabel('Values')
-plt.legend()
-plt.grid(alpha=0.3)
-plt.tight_layout()
-plt.savefig('thermal_performance_analysis.png', dpi=300)
-plt.show()
 
-# =====================================================
-#                PERFORMANCE METRICS
-# =====================================================
-test_episodes = 10
-total_rewards = []
+def test_same_seed_gives_same_rollout():
+    def rollout():
+        env = ThermalEnv()
+        env.reset(seed=7)
+        return np.array([env.step(IDLE)[0] for _ in range(50)])
 
-for ep in range(test_episodes):
-    obs, _ = env.reset(seed=SEED + ep)
-    done = False
-    ep_reward = 0
-    while not done:
-        action, _ = model.predict(obs)
-        obs, reward, done, truncated, _ = env.step(action)
-        ep_reward += reward
-        if truncated:
-            break
-    total_rewards.append(ep_reward)
+    np.testing.assert_array_equal(rollout(), rollout())
 
-print(f"Average reward: {np.mean(total_rewards):.2f}")
-print(f"Reward variance: {np.var(total_rewards):.2f}")
 
-plt.figure(figsize=(8, 4))
-plt.plot(total_rewards, marker='o')
-plt.title('Test Episode Rewards')
-plt.xlabel('Episode')
-plt.ylabel('Reward')
-plt.grid(alpha=0.3)
-plt.tight_layout()
-plt.savefig('Test_Episode_Rewards.png', dpi=300)
-plt.show()
+@pytest.mark.parametrize("mode, direction", [(1, -1), (2, 1)])
+def test_cooling_and_heating_move_temperature(env, mode, direction):
+    before = env.indoor_temps.copy()
+    env.step([mode] * 3 + [3] * 3 + [0, 0, 0])
+    assert np.all(np.sign(env.indoor_temps - before) == direction)
+
+
+# --- Safety shield ---
+
+@pytest.mark.parametrize("state, expected", [
+    ({"indoor_temps": np.array([33.0, 22.0, 22.0])}, [1, 1, 1, 3, 3, 3, 0, 0, 0]),
+    ({"indoor_temps": np.array([15.5, 22.0, 22.0])}, [2, 2, 2, 3, 3, 3, 0, 0, 0]),
+    ({"co2_level": 1600.0}, [0, 0, 0, 0, 0, 0, 2, 0, 0]),
+    ({"aqi": 200.0}, [0, 0, 0, 0, 0, 0, 0, 1, 0]),
+], ids=["overheating", "freezing", "co2", "aqi"])
+def test_shield_overrides_unsafe_state(env, state, expected):
+    for name, value in state.items():
+        setattr(env, name, value)
+    action, reason = env._apply_safety_shield(IDLE)
+    assert action == expected
+    assert reason
+
+
+def test_shield_leaves_safe_state_alone(env):
+    action, reason = env._apply_safety_shield(IDLE)
+    assert action == IDLE
+    assert reason is None
+
+
+# --- Trained agent ---
+
+def test_default_model_is_shipped():
+    assert os.path.isfile(DEFAULT_MODEL + ".zip")
+
+
+def test_model_matches_environment(env, model):
+    assert model.observation_space.shape == env.observation_space.shape
+    assert model.action_space == env.action_space
+
+
+def test_model_runs_an_episode(env, model):
+    obs, _ = env.reset(seed=42)
+    for _ in range(100):
+        action, _ = model.predict(obs, deterministic=True)
+        assert env.action_space.contains(action)
+        obs, reward, _, _, _ = env.step(action)
+        assert np.isfinite(reward)

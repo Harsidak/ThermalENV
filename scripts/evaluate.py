@@ -13,6 +13,8 @@ sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__f
 from thermal_env import ThermalEnv
 import plotting_utils
 
+DEFAULT_MODEL = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "models", "hvac_ppo_final")
+
 # Apply Research Style
 plotting_utils.set_research_style()
 
@@ -241,7 +243,7 @@ def evaluate(model_path, algo, episodes=5, explain=False, online_learning=False,
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--model", type=str, required=True, help="Path to model file")
+    parser.add_argument("--model", type=str, default=DEFAULT_MODEL, help="Path to model file (default: models/hvac_ppo_final)")
     parser.add_argument("--algo", type=str, default="PPO", help="Algorithm used")
     parser.add_argument("--explain", action="store_true", help="Enable explainability")
     parser.add_argument("--online-learning", action="store_true", help="Enable online learning/fine-tuning")
