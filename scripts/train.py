@@ -22,6 +22,7 @@ from gymnasium.wrappers import TimeLimit
 from sb3_contrib import MaskablePPO, RecurrentPPO
 from stable_baselines3 import A2C, PPO
 from stable_baselines3.common.callbacks import BaseCallback
+from stable_baselines3.common.utils import LinearSchedule
 from stable_baselines3.common.vec_env import DummyVecEnv, VecNormalize
 
 import benchmark
@@ -185,9 +186,15 @@ class Watch(BaseCallback):
             self.check()
 
     def check(self):
-        agent = benchmark.Agent(self.model, masks=self.config["algo"] == "MaskablePPO")
-        results = benchmark.run(agent, seeds=benchmark.VAL_SEEDS, sim=self.config["sim"])
-        row = {"step": self.num_timesteps, "score": benchmark.score(results), "missed": benchmark.violation(results)}
+        # Always taking the top choice can miss a limit that the agent meets as trained, so both ways are
+        # scored. The better one counts, and is saved with the model so that it is always run that way.
+        both = [benchmark.run(benchmark.Agent(self.model, self.config["algo"] == "MaskablePPO", sampled),
+                              seeds=benchmark.VAL_SEEDS, sim=self.config["sim"]) for sampled in (False, True)]
+        scores = [benchmark.score(r) for r in both]
+        sampled = scores[1] > scores[0]
+        results = both[sampled]
+        row = {"step": self.num_timesteps, "score": max(scores), "missed": benchmark.violation(results),
+               "sampled": sampled, "top_choice_score": scores[0], "sampled_score": scores[1]}
         row.update({k: float(v) for k, v in results.drop(columns=["seed", "reward"]).mean().items()})
         row.update({k: v / self.count for k, v in self.sums.items()})
         self.sums, self.count = {}, 0
@@ -197,7 +204,8 @@ class Watch(BaseCallback):
         if row["score"] > self.best:
             self.best = row["score"]
             self.model.save(os.path.join(self.folder, "best"))
-            write_json(os.path.join(self.folder, "best.json"), {**self.config, "step": row["step"], "score": row["score"]})
+            write_json(os.path.join(self.folder, "best.json"), {**self.config, "step": row["step"], "score": row["score"],
+                                                                    "sampled": sampled})
         save_checkpoint(self.folder, self.model, {"best": self.best, "history": self.history})
         with open(os.path.join(self.folder, "history.csv"), "w", newline="") as f:
             writer = csv.DictWriter(f, fieldnames=list(self.history[0]))
@@ -224,6 +232,14 @@ def make_config(algo="PPO", sim="v2", reward="new", timesteps=1_000_000, seed=0,
     return dict(algo=algo, sim=sim, reward=reward, timesteps=timesteps, seed=seed, n_envs=n_envs, shield=shield,
                 eval_every=eval_every, hyperparams={**HYPERPARAMS[algo], **(hyperparams or {})}, net=list(net),
                 commit=commit, versions={p: version(p) for p in ("stable-baselines3", "sb3-contrib", "torch", "gymnasium", "numpy")})
+
+
+def model_params(hyperparams):
+    """Hyperparameters as the algorithm takes them. A "linear" lr_schedule falls to zero by the end of training."""
+    params = dict(hyperparams)
+    if params.pop("lr_schedule", "constant") == "linear":
+        params["learning_rate"] = LinearSchedule(params["learning_rate"], 0.0, 1.0)
+    return params
 
 
 def train(folder, config=None, resume=False, tracker=None, on_score=None):
@@ -255,7 +271,7 @@ def train(folder, config=None, resume=False, tracker=None, on_score=None):
     else:
         env = VecNormalize(env, norm_obs=False, norm_reward=True, gamma=config["hyperparams"]["gamma"])
         policy = "MlpLstmPolicy" if config["algo"] == "RecurrentPPO" else "MlpPolicy"
-        model = algo(policy, env, seed=seed, device="cpu", **config["hyperparams"],
+        model = algo(policy, env, seed=seed, device="cpu", **model_params(config["hyperparams"]),
                      policy_kwargs={"features_extractor_class": ScaledObs, "net_arch": list(config["net"])})
     watch = Watch(folder, config, tracker, on_score, state)
     left = config["timesteps"] - model.num_timesteps

@@ -218,18 +218,33 @@ def tune(make, settings, sim, seeds=VAL_SEEDS, steps=None, workers=WORKERS):
 
 
 class Agent:
-    """A trained model as a controller. Handles models with memory too."""
+    """A trained model as a controller. Handles models with memory too.
 
-    def __init__(self, model, masks=False):
-        self.model, self.masks = model, masks
+    It takes its top choice every time, or with sampled=True picks at random by its own odds, as in training.
+    """
+
+    def __init__(self, model, masks=False, sampled=False):
+        self.model, self.masks, self.sampled = model, masks, sampled
 
     def reset(self, n):
         self.state, self.first = None, np.ones(n, bool)
+        if self.sampled:
+            import torch
+            self.random = torch.Generator().manual_seed(0).get_state()
+
+    def predict(self, obs, **extra):
+        if not self.sampled:
+            return self.model.predict(obs, deterministic=True, **extra)
+        import torch
+        with torch.random.fork_rng(devices=[]):  # repeatable, and training's own random numbers stay untouched
+            torch.set_rng_state(self.random)
+            result = self.model.predict(obs, deterministic=False, **extra)
+            self.random = torch.get_rng_state()
+        return result
 
     def __call__(self, obs):
         extra = {"action_masks": action_masks(obs)} if self.masks else {}
-        actions, self.state = self.model.predict(
-            obs, state=self.state, episode_start=self.first, deterministic=True, **extra)
+        actions, self.state = self.predict(obs, state=self.state, episode_start=self.first, **extra)
         self.first = np.zeros(len(obs), bool)
         return actions
 
@@ -256,17 +271,18 @@ def model_name(path):
 
 
 def load_agent(path):
-    """Models from train.py have a .json beside them that says which algorithm they use."""
+    """Models from train.py have a .json beside them that says which algorithm they use and how to act."""
     import sb3_contrib
     import stable_baselines3
-    config = os.path.splitext(path)[0] + ".json"
+    config, sampled = os.path.splitext(path)[0] + ".json", False
     if os.path.isfile(config):
         with open(config) as f:
-            algo = json.load(f)["algo"]
+            saved = json.load(f)
+        algo, sampled = saved["algo"], saved.get("sampled", False)
     else:
         algo = "A2C" if "a2c" in os.path.basename(path).lower() else "PPO"
     cls = getattr(stable_baselines3, algo, None) or getattr(sb3_contrib, algo)
-    return Agent(cls.load(path, device="cpu"), masks=algo == "MaskablePPO")
+    return Agent(cls.load(path, device="cpu"), masks=algo == "MaskablePPO", sampled=sampled)
 
 
 # --- Running and scoring ---

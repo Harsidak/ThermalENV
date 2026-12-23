@@ -64,15 +64,24 @@ pip install -r requirements.txt
 python scripts/train.py --name my_run              # new run on the harder simulator (v2)
 python scripts/train.py --name my_run --resume     # continue after a stop or crash
 ```
-Each run lives in `runs/<name>/`: settings, history, checkpoints and `best.zip`. The best version is picked by the benchmark score on validation seeds, never by the reward. Useful options: `--algo PPO|A2C|MaskablePPO|RecurrentPPO`, `--sim v1|v2`, `--reward new|paper`, `--seed`.
+Each run lives in `runs/<name>/`: settings, history, checkpoints and `best.zip`. The best version is picked by the benchmark score on validation seeds, never by the reward. Each version is scored both taking its top choice and sampling its actions as in training. The better way counts, and `best.json` records it so the benchmark runs the model the same way. Useful options: `--algo PPO|A2C|MaskablePPO|RecurrentPPO`, `--sim v1|v2`, `--reward new|paper`, `--seed`.
 
 Metrics go to [Weights & Biases](https://wandb.ai). Put `WANDB_API_KEY=...` in `.env`, or pass `--wandb offline` or `--wandb off`.
 
 Search for better hyperparameters with [Optuna](https://optuna.org/), then train with them:
 ```bash
-python scripts/tune.py --study ppo_v2 --trials 30  # run again to add more trials
-python scripts/train.py --name tuned --params runs/optuna/ppo_v2/best_params.json
+python scripts/tune.py --study my_study --trials 30  # run again to add more trials
+python scripts/train.py --name tuned --params runs/optuna/my_study/best_params.json
 ```
+Add `--workers 4` to run four trials at once.
+
+Or run the search on Kaggle's free CPUs. This needs the [Kaggle CLI](https://github.com/Kaggle/kaggle-cli) and your login in `~/.kaggle/kaggle.json`:
+```bash
+python Kaggle/push.py --test                   # a few minutes, to check that everything works
+python Kaggle/push.py --study first second     # the real search: one notebook per study, side by side
+python Kaggle/push.py --study first second --fetch    # download the results into runs/optuna/
+```
+`push.py` refreshes `Kaggle/code/` from `scripts/`, so edit the files in `scripts/`. The dataset and notebooks it creates are private. W&B is off here; for live charts, add `--wandb online` and tick `WANDB_API_KEY` in the notebook under Add-ons > Secrets.
 
 ### Evaluation & Testing
 Evaluate a trained model and generate metrics (including safety override logs):
@@ -132,6 +141,7 @@ ThermalENV/
 │   ├── evaluate.py           # Model evaluation and explainability
 │   ├── analyze.py            # Generates plots, correlation matrices, and metrics
 │   └── test_robustness.py    # Fault-injection testing (sensor noise, blackouts)
+├── Kaggle/                   # Runs the Optuna search on Kaggle
 ├── models/                   # Final trained agent (hvac_ppo_final.zip)
 ├── Results/                  # Output directory for logs, figures, and metrics
 │   ├── logs/

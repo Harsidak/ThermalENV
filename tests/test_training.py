@@ -117,6 +117,34 @@ def test_an_existing_run_is_never_overwritten(tmp_path):
         train.train(run, tiny())
 
 
+def test_the_better_way_to_act_counts_and_is_saved(tmp_path, monkeypatch):
+    real = bm.run
+    for better in (False, True):
+        def run(agent, **kwargs):  # one way of acting is always too warm
+            results = real(agent, **kwargs)
+            results["comfort_pct"] = 100.0 if agent.sampled == better else 0.0
+            return results
+        monkeypatch.setattr(bm, "run", run)
+        rows, folder = [], str(tmp_path / str(better))
+        best = train.train(folder, tiny(), on_score=rows.append)
+        assert all(r["sampled"] == better and r["score"] == max(r["top_choice_score"], r["sampled_score"]) for r in rows)
+        agent = bm.load_agent(os.path.join(folder, "best.zip"))
+        assert agent.sampled == better
+        assert bm.score(run(agent, seeds=bm.VAL_SEEDS, sim="v2")) == pytest.approx(best)
+
+
+def test_sampled_actions_repeat_and_leave_training_alone(tmp_path):
+    model = train.PPO("MlpPolicy", train.make_envs(tiny()), n_steps=32, batch_size=32, seed=0, device="cpu")
+    agent, obs = bm.Agent(model, sampled=True), np.zeros((4, *model.observation_space.shape), np.float32)
+    before, runs = train.torch.get_rng_state(), []
+    for _ in range(2):
+        agent.reset(4)
+        runs.append([agent(obs) for _ in range(5)])
+    assert np.array_equal(*runs)
+    assert not np.array_equal(runs[0][0], runs[0][1])
+    assert train.torch.equal(before, train.torch.get_rng_state())
+
+
 # --- Reward hacking alarm ---
 
 def history(rewards, missed, cost):
@@ -146,7 +174,7 @@ def test_reward_parts_are_logged_and_add_up(tmp_path):
 
 # --- Optuna, with a fake trainer ---
 
-def fake_train(run, config, on_score):
+def fake_train(run, config, on_score, tracker=None):
     score = -abs(np.log10(config["hyperparams"]["learning_rate"]) + 3)
     for step in range(5):
         on_score({"score": score - 5 + step})
@@ -171,9 +199,56 @@ def test_search_refuses_to_mix_setups(tmp_path):
         tune.search("s", sim="v1", **args)
 
 
-def test_a_diverged_trial_does_not_stop_the_search(tmp_path):
-    def diverge(run, config, on_score):
-        raise ValueError("nan")
+def test_parallel_search_runs_every_trial_once(tmp_path):
+    study = tune.search("s", "PPO", "v2", 5, 100, 1, root=str(tmp_path), train_fn=fake_train, workers=2)
+    assert sorted(t.number for t in study.trials) == list(range(5))
+    assert all(t.state.is_finished() for t in study.trials)
+    assert (tmp_path / "s" / "best_params.json").exists()
+
+
+def test_parallel_search_tries_each_start_setting_once(tmp_path):
+    start = [{**tune.default_start("PPO"), "learning_rate": lr} for lr in (2e-4, 4e-4, 8e-4, 1.6e-3)]
+    study = tune.search("s", "PPO", "v2", 6, 100, 1, root=str(tmp_path), train_fn=fake_train, workers=4, start=start)
+    assert len(study.trials) == 6 and all(t.state.name in ("COMPLETE", "PRUNED") for t in study.trials)
+    tried = [t.params["learning_rate"] for t in study.trials]
+    assert all(tried.count(s["learning_rate"]) == 1 for s in start)
+
+
+def test_impossible_start_settings_are_refused(tmp_path):
+    for bad in ({"learning_rate": 1e-3}, {**tune.default_start("PPO"), "width": 7}):
+        with pytest.raises(ValueError):
+            tune.search("s", "PPO", "v2", 1, 100, 1, root=str(tmp_path), train_fn=fake_train, start=[bad])
+
+
+def test_search_stops_starting_trials_when_time_is_up(tmp_path, capsys):
+    study = tune.search("s", "PPO", "v2", 3, 100, 1, root=str(tmp_path), train_fn=fake_train, hours=1e-9)
+    assert not [t for t in study.trials if t.state.is_finished()]
+    assert "0 of 3" in capsys.readouterr().out
+
+
+def test_search_survives_a_wandb_outage(tmp_path, monkeypatch, capsys):
+    def down(*args):
+        raise ConnectionError
+    monkeypatch.setattr(tune.tracking, "start", down)
+    study = tune.search("s", "PPO", "v2", 1, 100, 1, root=str(tmp_path), train_fn=fake_train, wandb="online")
+    assert study.best_trial.number == 0
+    assert "not logged to W&B" in capsys.readouterr().out
+
+
+def test_only_clearly_weak_trials_are_stopped_early(tmp_path):
+    study = tune.open_study("s", str(tmp_path / "s"))
+    for value in range(1, 9):
+        study.add_trial(optuna.trial.create_trial(value=value, intermediate_values={step: value for step in range(1, 11)}))
+    for value, stopped in ((0.5, True), (3.5, False)):  # the second is below the median, but not among the worst
+        trial = study.ask()
+        trial.report(value, 5)
+        assert trial.should_prune() == stopped
+
+
+@pytest.mark.parametrize("error", [ValueError, FileNotFoundError])
+def test_a_failed_trial_does_not_stop_the_search(tmp_path, error):
+    def diverge(run, config, on_score, tracker=None):
+        raise error("nan")
     study = tune.search("s", "PPO", "v2", 2, 100, 1, root=str(tmp_path), train_fn=diverge)
     assert [t.state for t in study.trials] == [optuna.trial.TrialState.FAIL] * 2
 
@@ -181,10 +256,23 @@ def test_a_diverged_trial_does_not_stop_the_search(tmp_path):
 @pytest.mark.parametrize("algo", list(train.ALGOS))
 def test_suggested_settings_are_valid(tmp_path, algo):
     params, net = tune.suggest(optuna.trial.FixedTrial({
-        "learning_rate": 1e-3, "gamma": 0.98, "gae_lambda": 0.95, "ent_coef": 0.001, "n_steps": 256 if algo != "A2C" else 8,
-        "batch_size": 128, "n_epochs": 4, "clip_range": 0.2, "width": 64}), algo)
+        "learning_rate": 1e-3, "lr_schedule": "linear", "gamma": 0.98, "gae_lambda": 0.95, "ent_coef": 0.001, "n_steps": 512 if algo != "A2C" else 8,
+        "batch_size": 128, "n_epochs": 4, "clip_range": 0.2, "width": 128}), algo)
     config = train.make_config(algo, hyperparams=params, net=net, n_envs=2)
-    train.ALGOS[algo]("MlpLstmPolicy" if algo == "RecurrentPPO" else "MlpPolicy", train.make_envs(config), **config["hyperparams"])
+    train.ALGOS[algo]("MlpLstmPolicy" if algo == "RecurrentPPO" else "MlpPolicy", train.make_envs(config),
+                      **train.model_params(config["hyperparams"]))
+
+
+def test_linear_learning_rate_falls_to_zero_and_survives_resume(tmp_path):
+    config = tiny()
+    config["hyperparams"] |= {"learning_rate": 1e-3, "lr_schedule": "linear"}
+    folder = str(tmp_path / "run")
+    train.train(folder, config)
+    model = train.PPO.load(train.checkpoints(folder)[-1] + "/model", device="cpu")
+    assert model.lr_schedule(1.0) == 1e-3 and model.lr_schedule(0.5) == 5e-4 and model.lr_schedule(0.0) == 0
+    train.write_json(os.path.join(folder, "config.json"), {**config, "timesteps": config["timesteps"] * 2})
+    train.train(folder, resume=True)
+    bm.load_agent(os.path.join(folder, "best.zip"))
 
 
 # --- W&B ---
